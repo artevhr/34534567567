@@ -501,22 +501,24 @@ async def on_location(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not sess or not sess.get("active"):
         return
 
-    loc  = update.message.location
+    # Live location comes via edited_message, one-time via message — handle both
+    msg = update.effective_message
+    if not msg or not msg.location:
+        return
+
+    loc = msg.location
     lat, lon = loc.latitude, loc.longitude
     ts   = time.time()
 
-    # Speed: Telegram provides m/s on some clients; fall back to haversine diff
+    # Telegram doesn't expose speed in PTB — calculate from haversine diff
     speed_kmh = None
-    if loc.speed is not None and loc.speed >= 0:
-        speed_kmh = loc.speed * 3.6
-    else:
-        pts = sess["points"]
-        if pts:
-            last = pts[-1]
-            dt   = ts - last[2]
-            if 0 < dt < 60:                    # ignore gaps > 1 min
-                d = haversine(last[0], last[1], lat, lon)
-                speed_kmh = d / (dt / 3600)
+    pts = sess["points"]
+    if pts:
+        last = pts[-1]
+        dt   = ts - last[2]
+        if 0 < dt < 60:                        # ignore gaps > 1 min
+            d = haversine(last[0], last[1], lat, lon)
+            speed_kmh = d / (dt / 3600)
 
     sess["points"].append((lat, lon, ts, round(speed_kmh or 0, 2)))
 
